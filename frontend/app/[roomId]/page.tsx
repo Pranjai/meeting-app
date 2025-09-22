@@ -10,9 +10,8 @@ import { Badge } from "@/components/ui/badge";
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "";
 
-export default function meet() {
+export default function Meet() {
     const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
-    const mediaStreamRef = useRef<MediaStream | null>(null)
     const selfVideoRef = useRef<HTMLVideoElement>(null);
     const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
     const [copied, setCopied] = useState(false);
@@ -53,6 +52,13 @@ export default function meet() {
         } catch(e) {
             console.log(e);
         }
+    }
+
+    const closeStream = () => {
+        if(mediaStream) {
+            mediaStream.getTracks().forEach(track => track.stop());
+        }
+        setMediaStream(null)
     }
 
     const createPeerConnection = useCallback((userId: string, user: User) => {
@@ -187,7 +193,6 @@ export default function meet() {
     }, [])
 
     const joinRoom = useCallback(() => {
-        getStream();
         if(socket) {
             console.log(roomId);
             socket.emit('join-room', {
@@ -207,20 +212,6 @@ export default function meet() {
         })
         peersRef.current.clear();
 
-        // if(mediaStream !== null) {
-        //     mediaStream.getTracks().forEach(track => {
-        //         console.log("Closing Stream")
-        //         track.stop();
-        //     })
-        // }
-        
-        if(mediaStreamRef.current) {
-            mediaStreamRef.current.getTracks().forEach(track => {
-                track.stop();
-            })
-        }
-
-        setMediaStream(null);
         setRemoteStreams(new Map());
         setUsers([]);
     }, [socket, roomId, mediaStream]);
@@ -239,6 +230,7 @@ export default function meet() {
         })
 
         socket.on('user-joined', (user: User) => {
+            console.log(user);
             setUsers(prev => [...prev, user]);
         })
 
@@ -265,6 +257,9 @@ export default function meet() {
             socket.off('offer', handleOffer);
             socket.off('answer', handleAnswer);
             socket.off('ice-candidate', handleIceCandidate);
+            socket.off('existing-users');
+            socket.off('user-left');
+            socket.off('user-joined');
         }
     }, [socket, createOffer, handleOffer, handleAnswer, handleIceCandidate]);
 
@@ -272,22 +267,24 @@ export default function meet() {
         if(selfVideoRef.current) {
             selfVideoRef.current.srcObject = mediaStream;
         }
-        mediaStreamRef.current = mediaStream;
     }, [mediaStream]);
 
     useEffect(() => {
-        console.log("Mounted");
+        getStream();
+
+        return () => {
+            closeStream();
+        }
+    }, [])
+
+    useEffect(() => {
         joinRoom();
 
         return () => {
-            console.log("Unmounted");
             leaveRoom();
+            socket?.disconnect();
         }
     }, [socket])
-
-    // useEffect(() => {
-    //     getStream();
-    // }, [])
 
     const copyRoomId = async () => {
         if(roomId) {

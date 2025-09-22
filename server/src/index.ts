@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import { stringify } from 'querystring';
+import pool from './db.ts';
 
 const PORT = process.env.PORT || 8080
 const HOST = '0.0.0.0';
@@ -22,6 +22,8 @@ app.use(cors({
     origin: `http://localhost:3000`,
     credentials: true,
 }));
+
+console.log(pool.eventNames());
 
 interface User {
     id: string,
@@ -74,6 +76,7 @@ const roomManager = new RoomManager();
 
 io.on('connection', (socket) => {
     socket.on('join-room', (data: {roomId: string, userName: string}) => {
+        console.log(`Connected to ${socket.id}`);
         const { roomId, userName } = data;
         socket.data.roomId = roomId;
 
@@ -88,7 +91,7 @@ io.on('connection', (socket) => {
 
         const usersInRoom = roomManager.getUsersInRoom(roomId);
         socket.emit('existing-users', usersInRoom.filter(user => user.id !== socket.id));
-        socket.to(roomId).emit('user-joined', user);``
+        socket.to(roomId).emit('user-joined', user);
     });
 
     socket.on('offer', (data: {
@@ -136,7 +139,9 @@ io.on('connection', (socket) => {
     })
 
     socket.on('disconnect', () => {
+        console.log("Disconnected");
         roomManager.removeUserFromRoom(socket.data.roomId, socket.id);
+        socket.to(socket.data.roomId).emit('user-left', socket.id);
         socket._cleanup();
     })
 })
